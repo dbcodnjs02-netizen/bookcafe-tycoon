@@ -156,3 +156,27 @@ test('시뮬레이션: 에이전트가 무작위 출제보다 평균적으로 �
   const ours = mean(agent.policy);
   assert.ok(ours > base, `에이전트 ${ours.toFixed(2)} vs 무작위 ${base.toFixed(2)}`);
 });
+
+test('Project 1 코드로 만든 세이브를 새 버전으로 불러와도 진행도가 하나도 바뀌지 않는다', () => {
+  // test-fixtures/p1-save.json: Project 1 코드(커밋 295afbd)로 만든 Lv.57 세이브
+  // test-fixtures/p1-loaded.json: 같은 세이브를 Project 1 코드의 loadState()로 불러온 결과
+  const raw = fs.readFileSync(path.join(__dirname, 'test-fixtures', 'p1-save.json'), 'utf8').trim();
+  const expected = JSON.parse(fs.readFileSync(path.join(__dirname, 'test-fixtures', 'p1-loaded.json'), 'utf8'));
+  const storage = new Map([[key, raw]]);
+  const { run } = gameTab(storage);
+  run('loadState();');
+  const now = JSON.parse(run('JSON.stringify(S)'));
+  assert.equal(now.v, 2);
+  assert.equal(now.agent.t, 0);
+  delete now.v; delete now.agent; delete expected.v;
+  assert.deepEqual(now, expected); // v와 새로 생긴 agent를 빼면 Project 1과 완전히 같다
+  // 저장했다가 다시 불러와도 같다
+  run('saveState(); loadState();');
+  const again = JSON.parse(run('JSON.stringify(S)'));
+  delete again.v; delete again.agent;
+  assert.deepEqual(again, expected);
+  // 책 목록이 없는 예전 단골 후보(9번)와도 대화할 수 있다
+  run(`globalThis.c9 = { regularId: 9, x: 0, y: 0, patience: 10, patienceMax: 10 }; openTalk(c9);`);
+  assert.equal(run('c9.options.length'), 4);
+  assert.equal(run('S.courtship[9].hits'), 1);
+});
