@@ -70,7 +70,7 @@
         const mix = topConfused(b)[0];
         return {
           score: 100 + late + 20, kind: 'review',
-          why: `복습 차례: 문제 ${t - b.last}개 전에 틀림${mix ? ` (${nameOf(mix)}과 헷갈림)` : ''}`,
+          why: `복습 차례: 문제 ${t - b.last}개 전에 틀림${mix ? ` (헷갈린 책: ${nameOf(mix)})` : ''}`,
         };
       }
       return { score: 100 + late - b.box * 5, kind: 'check', why: `확인 차례: 맞힌 지 문제 ${t - b.last}개 지남 (기억 ${b.box}단계)` };
@@ -149,7 +149,7 @@
     for (const [title, other] of Object.entries(st.books)) if (other.confused && other.confused[want]) mixed.add(title);
     const mixedList = [...mixed].slice(0, 2);
     mixedList.forEach(add);
-    if (mixedList.length) reasons.push(`헷갈렸던 ${mixedList.map(nameOf).join('·')}을 보기에 넣음`);
+    if (mixedList.length) reasons.push(`보기에 헷갈렸던 책 ${mixedList.map(nameOf).join('·')} 넣음`);
     // 최근 정답률로 같은 장르 오답 수를 정한다 (목표 60~80%)
     const acc = recentAccuracy(st);
     let nSame = 1;
@@ -193,10 +193,10 @@
     st.recent.push(Boolean(ok));
     if (st.recent.length > RECENT_MAX) st.recent.shift();
     pushLog(st, {
-      t: now, type: 'result', who: who || '',
+      t: now, type: 'result', ok: Boolean(ok), who: who || '',
       text: ok
         ? `${nameOf(q.want)} 맞힘 → 기억 ${b.box}단계, 문제 ${b.due - now}개 뒤 다시 확인`
-        : `${nameOf(q.want)} 자리에 ${nameOf(picked)}를 고름 → 문제 ${b.due - now}개 뒤 다시 냄`,
+        : `${nameOf(q.want)} 대신 ${nameOf(picked)} 고름 → 문제 ${b.due - now}개 뒤 다시 냄`,
     });
   }
 

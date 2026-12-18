@@ -15,6 +15,7 @@ function loadGameData() {
     console: { warn() {} },
     setInterval() {}, setTimeout() {},
   });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'agent.js'), 'utf8'), context);
   vm.runInContext(code, context);
   return vm.runInContext('({ GENRES, BOOKS, BOOKS_BY_GENRE, BOOK_GENRE, BOOK_TALK, REGULARS, COURT_NEED })', context);
 }

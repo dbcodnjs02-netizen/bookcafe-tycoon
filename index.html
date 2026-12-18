@@ -460,6 +460,7 @@ table.menu tr.lock { color: var(--ink-faint); }
   </nav>
 </div>
 <div id="modalRoot"></div>
+<script src="agent.js"></script>
 <script>
 'use strict';
 /* =========================================================
@@ -534,7 +535,11 @@ const BOOK_TALK = {
 };
 /** 단골이 되려면 책 추천을 몇 번 맞혀야 하나 */
 const COURT_NEED = 3;
-const courtOf = (id) => (S.courtship[id] ||= { hits: 0, books: [] });
+const courtOf = (id) => {
+  const ct = (S.courtship[id] ||= { hits: 0, books: [] });
+  if (!Array.isArray(ct.books)) ct.books = []; // 책 목록이 없던 예전 세이브
+  return ct;
+};
 
 /** 단골손님 50명: 이름, 직업, 선호 장르, 힌트 대사, 정답 책 */
 const REGULARS = [
@@ -593,6 +598,8 @@ const REGULARS = [
 const REGULAR_SPECIES = ['rabbit', 'cat', 'dog', 'bear', 'deer', 'fox', 'penguin', 'squirrel', 'hamster', 'sheep'];
 REGULARS.forEach((r) => { r.species = REGULAR_SPECIES[(r.id * 7) % REGULAR_SPECIES.length]; });
 const REGULAR_BY_ID = Object.fromEntries(REGULARS.map((r) => [r.id, r]));
+/** Bestseller 에이전트(agent.js)에 넘기는 책 데이터 */
+const AGENT_DATA = { BOOKS, BOOKS_BY_GENRE, BOOK_GENRE };
 
 /**
  * 메뉴 — 음료 30 · 디저트 20 · 계절 한정 8.
@@ -1178,7 +1185,7 @@ function defaultLayout() {
 
 function defaultState() {
   return {
-    v: 1,
+    v: 2, // v2: Bestseller 에이전트 기록(agent) 추가
     onboarded: false,
     nickname: '',
     avatar: { gender: 'f', skin: '#fde6dc', eyes: 'round', mouth: 'smile', hairStyle: 'bob', hairColor: '#7a4a30', outfit: 'apron', hat: 'none' },
@@ -1211,6 +1218,7 @@ function defaultState() {
     floor: 1, // 지금 보고 있는 층 — layout·grid·surface 는 항상 이 층의 것
     floors: {}, // 안 보고 있는 층 { layout, grid, surface, surfaceColor }
     sceneSeason: null, // 카페 밖 계절 풍경 (null = 실제 계절)
+    agent: BookAgent.createState(), // Bestseller 에이전트: 책별 기억 기록 · 결정 로그
   };
 }
 
@@ -1231,6 +1239,9 @@ function loadState() {
     if (!d.gotRoaster) { S.gotRoaster = true; if (!S.layout.some((q) => FURN[q.id].kind === 'roaster')) S.inventory.classic_roaster = (S.inventory.classic_roaster || 0) + 1; }
     // 레시피 배우기가 생기기 전 세이브: 이미 열린 메뉴는 배운 것으로
     if (!Array.isArray(d.learned)) S.learned = MENU.filter((m) => m.level <= S.level).map((m) => m.id);
+    // v1 → v2: 에이전트 기록이 없거나 깨졌으면 새로 만든다 (다른 진행도는 그대로)
+    S.agent = BookAgent.normalize(d.agent);
+    S.v = 2;
   } catch (e) {
     console.warn('세이브를 읽지 못했어요', e);
     S = defaultState();
@@ -1892,8 +1903,9 @@ function spawnCustomer() {
       const pool = REGULARS.filter((r) => !present.has(r.id));
       const unmet = pool.filter((r) => !S.regulars[r.id]);
       const known = pool.filter((r) => S.regulars[r.id]);
-      const wooing = unmet.filter((r) => S.courtship[r.id] && S.courtship[r.id].hits > 0); // 이미 1~2번 맞힌 후보는 더 자주 온다
-      const reg = known.length && Math.random() < 0.45 ? pick(known) : wooing.length && Math.random() < 0.6 ? pick(wooing) : unmet.length ? pick(unmet) : null;
+      // 이미 단골인 손님은 예전처럼 45% 확률로, 단골 후보는 Bestseller 에이전트가 고른다
+      const reg = known.length && Math.random() < 0.45 ? pick(known)
+        : unmet.length ? BookAgent.chooseCandidate({ unmet, courtship: S.courtship, agentState: S.agent, data: AGENT_DATA }) : null;
       if (reg) {
         c.regularId = reg.id;
         c.look = regularLook(reg);
@@ -6881,8 +6893,8 @@ function openCollection(tab = 'dex') {
   let cur = tab;
   const st = { filter: 'all' };
   openPanel('📖 도감 · 메뉴판 · 뱃지', (redraw) => h('div', null,
-    tabs([['dex', `📖 단골 도감 (${Object.keys(S.regulars).length}/50)`], ['board', `📋 메뉴판${unlearnedMenus().length ? ` (배울 것 ${unlearnedMenus().length})` : ''}`], ['badge', `🏅 뱃지 (${Object.keys(S.badges).length}/${BADGES.length})${S.badgeNew.length ? ' NEW' : ''}`]], cur, (t) => { cur = t; redraw(); }),
-    cur === 'dex' ? dexView(redraw, st) : cur === 'board' ? boardView(redraw) : badgeView(redraw, st)), { wide: true });
+    tabs([['dex', `📖 단골 도감 (${Object.keys(S.regulars).length}/50)`], ['board', `📋 메뉴판${unlearnedMenus().length ? ` (배울 것 ${unlearnedMenus().length})` : ''}`], ['badge', `🏅 뱃지 (${Object.keys(S.badges).length}/${BADGES.length})${S.badgeNew.length ? ' NEW' : ''}`], ['agent', '🔖 Bestseller 노트']], cur, (t) => { cur = t; redraw(); }),
+    cur === 'dex' ? dexView(redraw, st) : cur === 'board' ? boardView(redraw) : cur === 'agent' ? agentView() : badgeView(redraw, st)), { wide: true });
 }
 const openDex = () => openCollection('dex');
 const openBoard = () => openCollection('board');
@@ -6948,13 +6960,13 @@ function openTalk(c) {
   const reg = REGULAR_BY_ID[c.regularId];
   const ct = courtOf(reg.id);
   if (!c.options) {
-    // 이번 방문에 찾는 책: 처음엔 대표 책, 그다음은 같은 장르에서 아직 안 맞힌 책
-    const left = BOOKS_BY_GENRE[reg.pref].filter((t) => !ct.books.includes(t));
-    c.want = !ct.books.includes(reg.answer) ? reg.answer : pick(left.length ? left : BOOKS_BY_GENRE[reg.pref]);
-    c.clue = ct.hits % 2 === 0 ? 'plot' : 'feel'; // 줄거리 ↔ 느낀 점 번갈아
-    const same = shuffle(BOOKS_BY_GENRE[reg.pref].filter((t) => t !== c.want)).slice(0, 1);
-    const others = shuffle(BOOKS.filter((bk) => bk.genre !== reg.pref)).slice(0, 2).map((bk) => bk.title);
-    c.options = shuffle([c.want, ...same, ...others]);
+    // 어떤 책을, 어떤 단서로, 어떤 오답과 함께 낼지는 Bestseller 에이전트가 정한다 (agent.js)
+    c.qt = S.agent.t + 1;
+    const q = BookAgent.makeQuestion({ reg, ct, agentState: S.agent, data: AGENT_DATA, t: c.qt });
+    c.want = q.want;
+    c.clue = q.clue;
+    c.options = q.options;
+    c.why = q.why;
     c.removed = [];
     c.guildHint = null;
   }
@@ -6979,6 +6991,8 @@ function openTalk(c) {
           result ? null : h('div', { class: 'muted' }, `${c.clue === 'plot' ? '📖 줄거리' : '💭 느낀 점'}을 듣고 맞는 책을 골라 주세요`))),
       hearts(),
       c.guildHint ? h('div', { class: 'item', style: 'background:#e3daf5' }, `📣 ${c.guildHint}`) : null,
+      result === 'fail' ? compareCard(c.want, c.picked) : null,
+      c.why ? h('div', { class: 'muted agent-memo', style: 'font-size:12px' }, `🔖 Bestseller 메모: ${c.why}`) : null,
       result ? null : h('div', null,
         h('div', { style: 'font-weight:900;margin-bottom:6px' }, '어떤 책을 추천할까요?'),
         h('div', { class: 'books' }, c.options.map((title) =>
@@ -6991,6 +7005,7 @@ function openTalk(c) {
 
   function choose(title, redraw) {
     c.picked = title;
+    BookAgent.observe({ agentState: S.agent, q: { want: c.want, clue: c.clue }, picked: title, ok: title === c.want, t: c.qt, who: reg.name });
     if (title === c.want) {
       result = 'ok';
       ct.hits += 1;
@@ -7026,6 +7041,37 @@ function openTalk(c) {
     saveState();
     redraw();
   }
+}
+
+/** 틀렸을 때: 고른 책과 정답 책을 나란히 (오답 노트 카드) */
+function compareCard(want, picked) {
+  const col = (title, tag, bg) => h('div', { class: 'item', style: `flex:1;display:block;background:${bg}` },
+    h('div', { style: 'font-weight:900' }, `${tag} 「${title}」 `, h('span', { class: 'chip', style: `background:${GENRE_COLOR[BOOK_GENRE[title]]};color:#fff` }, BOOK_GENRE[title])),
+    h('div', { style: 'font-size:12px;margin-top:4px' }, `📖 ${BOOK_TALK[title][0]}`),
+    h('div', { style: 'font-size:12px;margin-top:2px' }, `💭 ${BOOK_TALK[title][1]}`));
+  return h('div', { class: 'stack compare-card' },
+    h('div', { style: 'font-weight:900' }, '📝 오답 노트 — 두 책을 비교해 보세요'),
+    h('div', { class: 'row', style: 'align-items:stretch;flex-wrap:wrap' }, col(want, '정답', '#e4f3e8'), col(picked, '내가 고른 책', '#fbe3e3')),
+    h('div', { class: 'muted' }, '이 손님(또는 같은 장르 손님)이 며칠 뒤 다른 단서로 다시 물어볼 거예요.'));
+}
+
+/** 도감의 'Bestseller 노트' 탭: 에이전트가 본 것 · 정한 것 */
+function agentView() {
+  const sm = BookAgent.summary(S.agent, BOOKS.length);
+  const notes = BookAgent.reviewList(S.agent);
+  const stat = (n, label) => h('div', { class: 'item', style: 'flex:1;display:block;text-align:center' }, h('div', { style: 'font-size:22px;font-weight:900' }, n), h('div', { class: 'muted' }, label));
+  return h('div', { class: 'stack' },
+    h('div', { class: 'muted' }, 'Bestseller 에이전트는 점장님이 어떤 책을 알고 어떤 책을 헷갈리는지 기억해 두고, 다음 단골 후보가 어떤 책 이야기를 할지 정해요.'),
+    h('div', { class: 'row', style: 'align-items:stretch' },
+      stat(`${sm.met}/${sm.total}`, '만난 책'), stat(sm.mastered, '확실히 아는 책'), stat(sm.toReview, '복습할 책'), stat(sm.accuracy === null ? '-' : `${Math.round(sm.accuracy * 100)}%`, '최근 정답률')),
+    h('div', { style: 'font-weight:900' }, '📝 오답 노트'),
+    notes.length ? h('div', { class: 'stack' }, notes.slice(0, 8).map((n) => h('div', { class: 'item', style: 'display:block' },
+      h('b', null, `「${n.title}」`), n.mixedWith ? ` ↔ 헷갈린 책 「${n.mixedWith}」` : '',
+      h('div', { style: 'font-size:12px' }, `📖 ${BOOK_TALK[n.title][0]}`))))
+      : h('div', { class: 'muted' }, '아직 틀린 책이 없어요.'),
+    h('div', { style: 'font-weight:900' }, '🔖 에이전트 결정 기록 (최근순)'),
+    S.agent.log.length ? h('div', { class: 'stack agent-log', style: 'font-size:12px' }, S.agent.log.slice(0, 20).map((e) => h('div', { class: 'item', style: 'display:block' }, `#${e.t} ${e.type === 'result' ? (e.ok ? '✅' : '❌') : e.type === 'candidate' ? '🚪' : '❓'} ${e.text}`)))
+      : h('div', { class: 'muted' }, `Lv.${REGULAR_LEVEL}부터 단골 후보가 오면 기록이 쌓여요.`));
 }
 
 function askGuildHint(c, reg, redraw) {

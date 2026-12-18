@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const game = html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/\bboot\(\);\s*$/, '');
 const key = 'bookcafe-tycoon-save-v1';
+const agentCode = fs.readFileSync(path.join(__dirname, 'agent.js'), 'utf8');
 
 function gameTab(storage = new Map()) {
   const element = { getContext: () => null, addEventListener() {} };
@@ -25,6 +26,7 @@ function gameTab(storage = new Map()) {
     messages,
   });
   const run = (code) => vm.runInContext(code, context);
+  run(agentCode);
   run(game);
   run(`
     h = (tag, props, ...children) => ({ tag, props, children: children.flat(Infinity) });
@@ -32,6 +34,7 @@ function gameTab(storage = new Map()) {
     openModal = ({ body }) => { globalThis.panel = body; };
     openPanel = (_title, draw) => { globalThis.panel = draw(() => {}); };
     renderStaticCafe = () => {};
+    portraitEl = () => ({ style: {} }); // 테스트 환경에는 캔버스가 없다
     globalThis.findNode = function findNode(node, predicate) {
       if (!node || typeof node !== 'object') return;
       if (predicate(node)) return node;
