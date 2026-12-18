@@ -73,7 +73,7 @@ for (const key of ['p1', 'p1r', 'ag']) {
   const pts = results[key][0].curve.map((p, j) => [p.t, mean(results[key].map((x) => x.curve[j].known))]);
   svg += `<polyline fill="none" stroke="${colors[key]}" stroke-width="${key === 'ag' ? 3 : 2}" points="${xs(0)},${ys(0)} ${pts.map(([t, v]) => `${xs(t).toFixed(1)},${ys(v).toFixed(1)}`).join(' ')}"/>`;
   const [lt, lv] = pts[pts.length - 1];
-  svg += `<text x="${xs(lt) + 8}" y="${ys(lv) + 4}" fill="${colors[key]}" font-weight="700">${CONDITIONS.find((c) => c.key === key).label.replace(/ \(.*\)/, '')} ${lv.toFixed(1)}권</text>`;
+  svg += `<text x="${xs(lt) + 8}" y="${ys(lv) + 4}" fill="${colors[key]}" font-weight="700">${{ p1: 'Project 1', p1r: '무작위 + 비교 카드', ag: '에이전트 + 비교 카드' }[key]} ${lv.toFixed(1)}권</text>`;
 }
 svg += '</svg>\n';
 fs.writeFileSync(path.join(__dirname, '..', 'docs', 'images', 'sim-curve.svg'), svg);
