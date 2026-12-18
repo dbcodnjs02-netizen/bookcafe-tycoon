@@ -841,3 +841,7 @@ bookcafe-tycoon/
     ├── GAME_DESIGN.md       # 이 문서
     └── images/              # README 스크린샷
 ```
+
+---
+
+> **캡스톤 변경 (2026-12-18):** 단골 후보 선택과 책 추천 문제(찾는 책·단서·보기)는 이제 무작위가 아니라 Bestseller 에이전트(`agent.js`)가 정한다. 자세한 규칙은 [DEVELOPMENT_SUMMARY.md](../DEVELOPMENT_SUMMARY.md) 5절과 [README.md](../README.md) 참고.
